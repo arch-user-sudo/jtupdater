@@ -27,7 +27,7 @@
  * Palette from ~/JTLab/config.h:
  *   bg #030303, fg #FFFFFF, borders #404040,
  *   accent #E8A03C (overridable), success #66B366, font from
- *   /etc/jt/fonts.conf (default Liberation).
+ *   /etc/jt/fonts.conf (default Monospace).
  */
 
 #define _GNU_SOURCE
@@ -173,7 +173,7 @@ scrollbar_thumb_y(double scroll)
 /* Footer sits just inside the bottom edge. */
 #define FOOTER_Y (WIN_H - 16.0)
 
-#define FONT_FAMILY_DEFAULT "Liberation"
+#define FONT_FAMILY_DEFAULT "Monospace"
 /* Shared interface font, read from /etc/jt/fonts.conf (written by jtsettings). */
 static char g_font_family[128] = FONT_FAMILY_DEFAULT;
 
