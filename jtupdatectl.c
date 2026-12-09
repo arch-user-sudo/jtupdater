@@ -5,6 +5,7 @@
  *   jtupdatectl '#RRGGBB'          shorthand for the same
  *   jtupdatectl rainbow [on|off|toggle]
  *                                  cycle accent colours (toggle if omitted)
+ *   jtupdatectl fonts              re-read /etc/jt/fonts.conf
  *   jtupdatectl update             start checking for updates
  *   jtupdatectl stop               stop the current update
  *   jtupdatectl quit               exit the window
@@ -64,10 +65,11 @@ static void
 usage(const char *prog)
 {
     fprintf(stderr,
-            "usage: %s accent '#RRGGBB'|rainbow [on|off|toggle]|update|stop|quit\n"
+            "usage: %s accent '#RRGGBB'|rainbow [on|off|toggle]|fonts|update|stop|quit\n"
             "       %s '#RRGGBB'\n"
             "  accent COLOR   change the window accent while it is running\n"
             "  rainbow        cycle accent colours (toggle; on|off|toggle explicit)\n"
+            "  fonts          re-read /etc/jt/fonts.conf\n"
             "  update         start checking for updates\n"
             "  stop           stop the current update\n"
             "  quit           exit the window\n",
@@ -112,6 +114,12 @@ main(int argc, char *argv[])
         } else {
             snprintf(msg, sizeof(msg), "rainbow\n");
         }
+    } else if (!strcmp(argv[1], "fonts")) {
+        if (argc != 2) {
+            usage(argv[0]);
+            return 1;
+        }
+        snprintf(msg, sizeof(msg), "fonts\n");
     } else if (!strcmp(argv[1], "update")) {
         if (argc != 2) {
             usage(argv[0]);

@@ -19,7 +19,9 @@ Live accent changes:
 ./jtupdatectl       '#378484'
 ```
 
-`jtupdatectl update`, `stop`, and `quit` are also available.
+`jtupdatectl rainbow`, `fonts`, `update`, `stop`, and `quit` are also
+available. `fonts` re-reads the shared interface font from
+`/etc/jt/fonts.conf`; the font is also loaded at startup.
 
 ## Repositories
 
