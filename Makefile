@@ -91,10 +91,7 @@ uninstall:
 		gtk-update-icon-cache -f -t $(DESTDIR)$(ICONDIR) >/dev/null 2>&1 || true; \
 	fi
 
-preview: jtupdate
-	./jtupdate --screenshot preview.png
-
 clean:
-	rm -f jtupdate jtupdatectl preview.png jtupdate.policy.tmp $(GEN)
+	rm -f jtupdate jtupdatectl jtupdate.policy.tmp $(GEN)
 
-.PHONY: all install uninstall preview clean
+.PHONY: all install uninstall clean

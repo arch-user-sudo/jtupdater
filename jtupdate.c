@@ -2765,31 +2765,153 @@ repo_pill(RepoPhase ph)
     }
 }
 
+/* ---- dithered gradients ---------------------------------------------- */
+
+/* The window background gradient (C_BG_TOP -> C_BG) spans only a few
+ * distinct 8-bit values per channel over the window height, and wl_shm
+ * buffers are 8-bit, so a plain Cairo gradient quantizes into tall
+ * horizontal bands with hard edges between them (the accent glow bands
+ * into concentric rings the same way). Extra Cairo colour stops cannot
+ * fix this: the destination is still 8-bit.
+ *
+ * Ordered (Bayer) dithering can: add a <1 LSB threshold that varies per
+ * pixel before quantizing, and neighbouring pixels split between the two
+ * adjacent values in proportion to the ideal (sub-LSB) colour. The eye
+ * averages the +-1 LSB grain back to the intended colour, so the ramp
+ * reads as smooth instead of striped. The threshold is shared by all
+ * channels of a pixel, so the grain is neutral rather than coloured. */
+static const unsigned char bayer8[64] = {
+     0, 32,  8, 40,  2, 34, 10, 42,
+    48, 16, 56, 24, 50, 18, 58, 26,
+    12, 44,  4, 36, 14, 46,  6, 38,
+    60, 28, 52, 20, 62, 30, 54, 22,
+     3, 35, 11, 43,  1, 33,  9, 41,
+    51, 19, 59, 27, 49, 17, 57, 25,
+    15, 47,  7, 39, 13, 45,  5, 37,
+    63, 31, 55, 23, 61, 29, 53, 21
+};
+
+/* Fill an opaque ARGB32 surface (in device pixels) with a vertical,
+ * dithered gradient from top to bottom, with an optional mid stop at
+ * t=0.55 (pass 0xFFFFFFFF for a plain two-stop ramp). Written straight
+ * into the pixel data: a gradient row depends only on its threshold
+ * pattern, so each row is just 8 precomputed pixels repeated across. */
+static void bg_gradient_fill(cairo_surface_t *surf, int w, int h,
+                             unsigned top, unsigned mid, unsigned bottom)
+{
+    if (!surf || w <= 0 || h <= 0) return;
+    if (cairo_surface_status(surf) != CAIRO_STATUS_SUCCESS) return;
+    cairo_surface_flush(surf);
+    unsigned char *data = cairo_image_surface_get_data(surf);
+    int stride = cairo_image_surface_get_stride(surf);
+    if (!data || stride < w * 4) return;
+
+    int tr = (int)((top >> 16) & 0xFF), tg = (int)((top >> 8) & 0xFF);
+    int tb = (int)(top & 0xFF);
+    int mr = 0, mg = 0, mb = 0;
+    int has_mid = mid != 0xFFFFFFFFu;
+    if (has_mid) {
+        mr = (int)((mid >> 16) & 0xFF); mg = (int)((mid >> 8) & 0xFF);
+        mb = (int)(mid & 0xFF);
+    }
+    int br = (int)((bottom >> 16) & 0xFF), bgc = (int)((bottom >> 8) & 0xFF);
+    int bb = (int)(bottom & 0xFF);
+
+    for (int y = 0; y < h; y++) {
+        double t = ((double)y + 0.5) / (double)h;
+        int sr, sg, sb, er, eg, eb;
+        double u;
+        if (has_mid && t < 0.55) {
+            sr = tr; sg = tg; sb = tb; er = mr; eg = mg; eb = mb;
+            u = t / 0.55;
+        } else if (has_mid) {
+            sr = mr; sg = mg; sb = mb; er = br; eg = bgc; eb = bb;
+            u = (t - 0.55) / 0.45;
+        } else {
+            sr = tr; sg = tg; sb = tb; er = br; eg = bgc; eb = bb;
+            u = t;
+        }
+        /* Ideal colour for this row, scaled by 64 (the Bayer range). */
+        int r64 = (int)lround((sr + (er - sr) * u) * 64.0);
+        int g64 = (int)lround((sg + (eg - sg) * u) * 64.0);
+        int b64 = (int)lround((sb + (eb - sb) * u) * 64.0);
+        const unsigned char *brow = &bayer8[(y & 7) << 3];
+        uint32_t px[8];
+        for (int i = 0; i < 8; i++) {
+            int thr = brow[i];
+            uint32_t r = (uint32_t)((r64 + thr) >> 6);
+            uint32_t g = (uint32_t)((g64 + thr) >> 6);
+            uint32_t b = (uint32_t)((b64 + thr) >> 6);
+            px[i] = 0xFF000000u | (r << 16) | (g << 8) | b;
+        }
+        uint32_t *row = (uint32_t *)(data + (size_t)y * (size_t)stride);
+        for (int x = 0; x < w; x++)
+            row[x] = px[x & 7];
+    }
+    cairo_surface_mark_dirty(surf);
+}
+
 #define GLOW_SIZE 256
 
 static cairo_surface_t *g_ambient_glow;
 static unsigned g_ambient_glow_accent;
 
+/* Radial glow rendered pixel-by-pixel with the same Bayer dithering as
+ * bg_gradient_fill(): painted with a low alpha via cairo_paint_with_alpha()
+ * over the (near-black) background, a plain Cairo radial gradient would
+ * ring into visible concentric bands. The falloff reproduces the old
+ * Cairo radial pattern: opaque inside the inner radius, then
+ * piecewise-linear to amid (at t=0.55, if given) and to 0 outside. */
 static cairo_surface_t *glow_make(int size, double inner_ratio,
                                   unsigned rgb, double amid)
 {
     cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32,
                                                     size, size);
-    cairo_t *cr = cairo_create(s);
+    if (cairo_surface_status(s) != CAIRO_STATUS_SUCCESS) return s;
+    cairo_surface_flush(s);
+    unsigned char *data = cairo_image_surface_get_data(s);
+    int stride = cairo_image_surface_get_stride(s);
+    if (!data || stride < size * 4) return s;
+
     double c = size / 2.0;
-    cairo_pattern_t *p = cairo_pattern_create_radial(
-        c, c, c * inner_ratio, c, c, c);
-    cairo_pattern_add_color_stop_rgba(p, 0.0,
-        R_(rgb), G_(rgb), B_(rgb), 1.0);
-    if (amid >= 0.0)
-        cairo_pattern_add_color_stop_rgba(p, 0.55,
-            R_(rgb), G_(rgb), B_(rgb), amid);
-    cairo_pattern_add_color_stop_rgba(p, 1.0,
-        R_(rgb), G_(rgb), B_(rgb), 0.0);
-    cairo_set_source(cr, p);
-    cairo_paint(cr);
-    cairo_pattern_destroy(p);
-    cairo_destroy(cr);
+    double r0 = c * inner_ratio, r1 = c;
+    int sr = (int)((rgb >> 16) & 0xFF), sg = (int)((rgb >> 8) & 0xFF);
+    int sb = (int)(rgb & 0xFF);
+
+    for (int y = 0; y < size; y++) {
+        double dy = (y + 0.5) - c;
+        const unsigned char *brow = &bayer8[(y & 7) << 3];
+        uint32_t *row = (uint32_t *)(data + (size_t)y * (size_t)stride);
+        for (int x = 0; x < size; x++) {
+            double dx = (x + 0.5) - c;
+            double t = (hypot(dx, dy) - r0) / (r1 - r0);
+            if (t < 0.0) t = 0.0;
+            else if (t > 1.0) t = 1.0;
+            double a;
+            if (amid >= 0.0)
+                a = t < 0.55 ? 1.0 + (amid - 1.0) * (t / 0.55)
+                             : amid * (1.0 - (t - 0.55) / 0.45);
+            else
+                a = 1.0 - t;
+            if (a <= 0.0) {
+                row[x] = 0;
+                continue;
+            }
+            /* <1 LSB Bayer threshold, shared by alpha and colour so the
+             * premultiplied result stays valid (channel <= alpha). */
+            double thr = brow[x & 7] / 64.0;
+            uint32_t qa = (uint32_t)(a * 255.0 + thr);
+            uint32_t qr = (uint32_t)(sr * a + thr);
+            uint32_t qg = (uint32_t)(sg * a + thr);
+            uint32_t qb = (uint32_t)(sb * a + thr);
+            if (qa > 255u) qa = 255u;
+            if (qr > qa) qr = qa;
+            if (qg > qa) qg = qa;
+            if (qb > qa) qb = qa;
+            row[x] = (qa << 24) | (qr << 16) | (qg << 8) | qb;
+        }
+    }
+    cairo_surface_mark_dirty(s);
     return s;
 }
 
@@ -3511,16 +3633,16 @@ paint_content(cairo_t *cr, const View *v)
     cairo_rectangle(cr, 0.0, 0.0, WIN_W, WIN_H);
     cairo_clip(cr);
 
-    cairo_pattern_t *bg = cairo_pattern_create_linear(0.0, 0.0, 0.0, WIN_H);
-    cairo_pattern_add_color_stop_rgba(bg, 0.0,
-        R_(C_BG_TOP), G_(C_BG_TOP), B_(C_BG_TOP), 1.0);
-    cairo_pattern_add_color_stop_rgba(bg, 0.55,
-        R_(0x050506), G_(0x050506), B_(0x050506), 1.0);
-    cairo_pattern_add_color_stop_rgba(bg, 1.0,
-        R_(C_BG), G_(C_BG), B_(C_BG), 1.0);
-    cairo_set_source(cr, bg);
-    cairo_paint(cr);
-    cairo_pattern_destroy(bg);
+    /* Dithered window background (see bg_gradient_fill): the ramp spans
+     * only a few 8-bit levels and would otherwise band into hard stripes.
+     * Written straight into the target surface (whose size accounts for
+     * the caller's scale, and which this clip already covers exactly). */
+    {
+        cairo_surface_t *target = cairo_get_target(cr);
+        bg_gradient_fill(target, cairo_image_surface_get_width(target),
+                         cairo_image_surface_get_height(target),
+                         C_BG_TOP, 0x050506, C_BG);
+    }
 
     paint_ambient(cr, v, running);
     paint_header(cr, v);
@@ -5060,78 +5182,6 @@ app_cleanup(App *a)
 }
 
 /* ------------------------------------------------------------------ */
-/*  Screenshot mode (also a useful preview)                            */
-/* ------------------------------------------------------------------ */
-
-static int
-write_screenshot(const char *path)
-{
-    (void)fonts_config_load();
-
-    cairo_surface_t *surf = cairo_image_surface_create(
-        CAIRO_FORMAT_ARGB32, (int)WIN_W, (int)WIN_H);
-    cairo_t *cr = cairo_create(surf);
-
-    cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
-    rgba(cr, C_BG, 1.0);
-    cairo_paint(cr);
-    cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
-
-    UpdateSnap s;
-    memset(&s, 0, sizeof s);
-    s.phase = UP_RUNNING;
-    s.running = 1;
-    s.current = 1;
-    s.progress = 0.61;
-    s.updated_count = 1;
-    snprintf(s.status, sizeof s.status,
-             "Building jtspeedtest — make -j2");
-
-    s.repos[0].phase = RP_DONE;
-    s.repos[0].progress = 1.0;
-    s.repos[0].updated = 1;
-    snprintf(s.repos[0].detail, sizeof s.repos[0].detail,
-             "Pulled and built · 3D6A1C2");
-
-    s.repos[1].phase = RP_BUILDING;
-    s.repos[1].progress = 0.64;
-    snprintf(s.repos[1].detail, sizeof s.repos[1].detail,
-             "Compiling source files…");
-
-    s.repos[2].phase = RP_QUEUED;
-    snprintf(s.repos[2].detail, sizeof s.repos[2].detail,
-             "Waiting to check");
-
-    s.repos[3].phase = RP_QUEUED;
-    snprintf(s.repos[3].detail, sizeof s.repos[3].detail,
-             "Waiting to check");
-
-    View v;
-    memset(&v, 0, sizeof v);
-    v.s = &s;
-    v.t = 2.4;
-    v.disp = 0.61;
-    v.hover_primary = 0;
-    v.press_primary = 0;
-    v.hover_repo = -1;
-    v.done_t = -1.0;
-
-    paint_content(cr, &v);
-
-    cairo_destroy(cr);
-    cairo_status_t st = cairo_surface_write_to_png(surf, path);
-    cairo_surface_destroy(surf);
-
-    if (st != CAIRO_STATUS_SUCCESS) {
-        fprintf(stderr, "jtupdate: could not write %s: %s\n",
-                path, cairo_status_to_string(st));
-        return 1;
-    }
-    printf("wrote %s\n", path);
-    return 0;
-}
-
-/* ------------------------------------------------------------------ */
 /*  main                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -5171,14 +5221,12 @@ main(int argc, char **argv)
     repo_paths_init(base_dir);
 
     if (argc >= 2 && (!strcmp(argv[1], "-h") || !strcmp(argv[1], "--help"))) {
-        printf("usage: %s [ACCENT] [rainbow] [--base-dir DIR] "
-               "[--screenshot PATH]\n\n"
+        printf("usage: %s [ACCENT] [rainbow] [--base-dir DIR]\n\n"
                "  ACCENT              #RRGGBB or RRGGBB, for example '#378484'\n"
                "  --accent COLOR      explicit form of ACCENT\n"
                "  rainbow             cycle accent colours (or --rainbow)\n"
                "  --base-dir DIR      directory that holds the checkouts\n"
-               "                      (default: ~/jtupdate/repos)\n"
-               "  --screenshot PATH   render a demo frame to PATH and exit\n\n"
+               "                      (default: ~/jtupdate/repos)\n\n"
                "Repositories are cloned into %s/<slug>.\n"
                "Add their URLs to the g_repos table at the top of jtupdate.c.\n\n"
                "controls: Space/Enter check or stop, Esc/q quit\n"
@@ -5188,14 +5236,6 @@ main(int argc, char **argv)
                "requires a Wayland compositor supporting xdg-shell\n",
                argv[0], g_repo_root_show);
         return 0;
-    }
-
-    if (argc >= 2 && !strcmp(argv[1], "--screenshot")) {
-        if (argc < 3) {
-            fprintf(stderr, "usage: %s --screenshot PATH\n", argv[0]);
-            return 2;
-        }
-        return write_screenshot(argv[2]);
     }
 
     App a;
