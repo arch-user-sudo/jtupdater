@@ -73,7 +73,7 @@
 
 /* Number of managed repositories. The list scrolls, so the window no longer
  * has to grow to fit every row. */
-#define REPO_COUNT 12
+#define REPO_COUNT 13
 
 #define WIN_W_DESIGN 760.0
 #define WIN_H_DESIGN 910.0
@@ -511,29 +511,31 @@ typedef struct {
  * installed. */
 static const RepoDef g_repos[REPO_COUNT] = {
     { "JTLab",       "JTLab",
-      "https://github.com/arch-user-sudo/JTLab.git",       "make -j2", "make install" },
+      "https://github.com/arch-user-sudo/JTLab.git",       "make", "make install" },
     { "jtspeedtest", "jtspeedtest",
-      "https://github.com/arch-user-sudo/jtspeedtest.git", "make -j2", "make install" },
+      "https://github.com/arch-user-sudo/jtspeedtest.git", "make", "make install" },
     { "jtnetworks",  "jtnetworks",
-      "https://github.com/arch-user-sudo/jtnetworks.git",  "make -j2", "make install" },
+      "https://github.com/arch-user-sudo/jtnetworks.git",  "make", "make install" },
     { "jtlabwc",     "jtlabwc",
-      "https://github.com/arch-user-sudo/jtlabwc.git",     "make -j2", "make install" },
+      "https://github.com/arch-user-sudo/jtlabwc.git",     "make", "make install" },
     { "jtupdate",    "jtupdater",
-      "https://github.com/arch-user-sudo/jtupdater.git",   "make -j2", "make install" },
+      "https://github.com/arch-user-sudo/jtupdater.git",   "make", "make install" },
     { "jtsettings",        "jtsettings",
-      "https://github.com/arch-user-sudo/jtsettings.git",        "make -j2", "make install" },
+      "https://github.com/arch-user-sudo/jtsettings.git",        "make", "make install" },
     { "jtwpi",        "jtwpi",
-      "https://github.com/arch-user-sudo/jtwpi.git",        "make -j2", "make install" },
+      "https://github.com/arch-user-sudo/jtwpi.git",        "make", "make install" },
 	{ "jtpolkit",        "jtpolkit",
-      "https://github.com/arch-user-sudo/jtpolkit.git",        "make -j2", "make install" },
+      "https://github.com/arch-user-sudo/jtpolkit.git",        "make", "make install" },
 	{ "jtgreeter",        "jtgreeter",
-      "https://github.com/arch-user-sudo/jtgreeter.git",        "make -j2", "make install" },
+      "https://github.com/arch-user-sudo/jtgreeter.git",        "make", "make install" },
 	{ "jtfiles",        "jtfiles",
-      "https://github.com/arch-user-sudo/jtfiles.git",        "make -j2", "make install" },
+      "https://github.com/arch-user-sudo/jtfiles.git",        "make", "make install" },
 	{ "jtimv",        "jtimv",
-      "https://github.com/arch-user-sudo/jtimv.git",        "make -j2", "make install" },
+      "https://github.com/arch-user-sudo/jtimv.git",        "make", "make install" },
 	{ "jtportal",        "jtportal",
-      "https://github.com/arch-user-sudo/jtportal.git",        "make -j2", "make install" },
+      "https://github.com/arch-user-sudo/jtportal.git",        "make", "make install" },
+	{ "jterm",        "jterm",
+      "https://github.com/arch-user-sudo/jterm.git",        "make", "make install" },
 
 
 
