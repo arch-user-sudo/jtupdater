@@ -73,7 +73,7 @@
 
 /* Number of managed repositories. The list scrolls, so the window no longer
  * has to grow to fit every row. */
-#define REPO_COUNT 13
+#define REPO_COUNT 14
 
 #define WIN_W_DESIGN 760.0
 #define WIN_H_DESIGN 910.0
@@ -536,6 +536,8 @@ static const RepoDef g_repos[REPO_COUNT] = {
       "https://github.com/arch-user-sudo/jtportal.git",        "make", "make install" },
 	{ "jterm",        "jterm",
       "https://github.com/arch-user-sudo/jterm.git",        "make", "make install" },
+	{ "jtcontrold",        "jtcontrold",
+      "https://github.com/arch-user-sudo/jtcontrold.git",        "make", "make install" },
 
 
 
