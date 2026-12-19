@@ -2617,10 +2617,12 @@ fonts_config_load(void)
 static void
 font_antialias_off(PangoLayout *layout)
 {
-    cairo_font_options_t *opts = cairo_font_options_create();
-    cairo_font_options_set_antialias(opts, CAIRO_ANTIALIAS_NONE);
+    static cairo_font_options_t *opts;
+    if (!opts) {
+        opts = cairo_font_options_create();
+        cairo_font_options_set_antialias(opts, CAIRO_ANTIALIAS_NONE);
+    }
     pango_cairo_context_set_font_options(pango_layout_get_context(layout), opts);
-    cairo_font_options_destroy(opts);
 }
 
 static PangoLayout *
@@ -2851,6 +2853,35 @@ static void bg_gradient_fill(cairo_surface_t *surf, int w, int h,
             row[x] = px[x & 7];
     }
     cairo_surface_mark_dirty(surf);
+}
+
+/* The dithered background depends only on the target size, so render it
+ * once into a cached surface and blit that on later frames. */
+static cairo_surface_t *g_bg_surface;
+static int g_bg_surface_w, g_bg_surface_h;
+
+static void
+bg_gradient_paint(cairo_t *cr)
+{
+    cairo_surface_t *target = cairo_get_target(cr);
+    int w = cairo_image_surface_get_width(target);
+    int h = cairo_image_surface_get_height(target);
+
+    if (!g_bg_surface || g_bg_surface_w != w || g_bg_surface_h != h) {
+        if (g_bg_surface)
+            cairo_surface_destroy(g_bg_surface);
+        g_bg_surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+        bg_gradient_fill(g_bg_surface, w, h, C_BG_TOP, 0x050506, C_BG);
+        g_bg_surface_w = w;
+        g_bg_surface_h = h;
+    }
+
+    cairo_save(cr);
+    cairo_identity_matrix(cr);
+    cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
+    cairo_set_source_surface(cr, g_bg_surface, 0, 0);
+    cairo_paint(cr);
+    cairo_restore(cr);
 }
 
 #define GLOW_SIZE 256
@@ -3637,14 +3668,8 @@ paint_content(cairo_t *cr, const View *v)
 
     /* Dithered window background (see bg_gradient_fill): the ramp spans
      * only a few 8-bit levels and would otherwise band into hard stripes.
-     * Written straight into the target surface (whose size accounts for
-     * the caller's scale, and which this clip already covers exactly). */
-    {
-        cairo_surface_t *target = cairo_get_target(cr);
-        bg_gradient_fill(target, cairo_image_surface_get_width(target),
-                         cairo_image_surface_get_height(target),
-                         C_BG_TOP, 0x050506, C_BG);
-    }
+     * Cached by size; blitted 1:1 in device pixels. */
+    bg_gradient_paint(cr);
 
     paint_ambient(cr, v, running);
     paint_header(cr, v);
