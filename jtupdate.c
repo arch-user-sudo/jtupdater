@@ -539,7 +539,7 @@ static const RepoDef g_repos[REPO_COUNT] = {
 	{ "jtcontrold",        "jtcontrold",
       "https://github.com/arch-user-sudo/jtcontrold.git",        "make", "make install" },
 	{ "jthub",        "jthub",
-      "https://github.com/arch-user-sudo/jarch.git",        "make", "make install" },
+      "https://github.com/arch-user-sudo/jthub.git",        "make", "make install" },
 	{ "jarch",        "jarch",
       "https://github.com/arch-user-sudo/jarch.git",        "make", "make install" },
 
